@@ -5,7 +5,8 @@ from opendbc.car import get_safety_config, structs
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.interfaces import CarInterfaceBase, TorqueFromLateralAccelCallbackType, LatControlInputs
 from opendbc.car.byd.values import CAR, CanBus, BydSafetyFlags, MPC_ACC_CAR, TORQUE_LAT_CAR, EXP_LONG_CAR, \
-                                PLATFORM_HANTANG_DMEV, PLATFORM_TANG_DMI, PLATFORM_SONG_PLUS_DMI, PLATFORM_QIN_PLUS_DMI, PLATFORM_YUAN_PLUS_DMI_ATTO3
+                                PLATFORM_HANTANG_DMEV, PLATFORM_TANG_DMI, PLATFORM_SONG_PLUS_DMI, PLATFORM_QIN_PLUS_DMI, PLATFORM_YUAN_PLUS_DMI_ATTO3, \
+                                PLATFORM_SONG_PLUS_25
 from opendbc.car.byd.carcontroller import CarController
 from opendbc.car.byd.carstate import CarState
 from opendbc.car.byd.radar_interface import RadarInterface
@@ -73,6 +74,8 @@ class CarInterface(CarInterfaceBase):
 
         ret.minEnableSpeed = -1.
         ret.minSteerSpeed = 0.1 * CV.KPH_TO_MS
+        if candidate in PLATFORM_SONG_PLUS_25:
+            ret.minSteerSpeed = 0
 
         ret.steerActuatorDelay = 0.05
         ret.steerLimitTimer = 0.4
@@ -87,6 +90,8 @@ class CarInterface(CarInterfaceBase):
                     ret.safetyConfigs[0].safetyParam |= BydSafetyFlags.QIN_PLUS_DMI.value
         elif candidate in PLATFORM_YUAN_PLUS_DMI_ATTO3:
                     ret.safetyConfigs[0].safetyParam |= BydSafetyFlags.YUAN_PLUS_DMI_ATTO3.value
+        elif candidate in PLATFORM_SONG_PLUS_25:
+                    ret.safetyConfigs[0].safetyParam |= BydSafetyFlags.SONG_PLUS_25.value
 
         if candidate in MPC_ACC_CAR:
             ret.networkLocation = NetworkLocation.fwdCamera
@@ -120,7 +125,7 @@ class CarInterface(CarInterfaceBase):
             ret.vEgoStarting = 0.2 * CV.KPH_TO_MS
             ret.vEgoStopping = 0.1 * CV.KPH_TO_MS
             ret.longitudinalActuatorDelay = 0.5
-        else:
+        elif candidate not in PLATFORM_SONG_PLUS_25:
             ret.dashcamOnly = True
 
         return ret

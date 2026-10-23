@@ -1,10 +1,10 @@
 import numpy as np
 from opendbc.can.packer import CANPacker
 from opendbc.car import Bus, structs
-from opendbc.car.lateral import apply_driver_steer_torque_limits
+from opendbc.car.lateral import apply_driver_steer_torque_limits, apply_std_steer_angle_limits
 from opendbc.car.interfaces import CarControllerBase
 from opendbc.car.byd import bydcan
-from opendbc.car.byd.values import CarControllerParams
+from opendbc.car.byd.values import CarControllerParams, PLATFORM_SONG_PLUS_25
 
 VisualAlert = structs.CarControl.HUDControl.VisualAlert
 ButtonType = structs.CarState.ButtonEvent.Type
@@ -15,12 +15,14 @@ class CarController(CarControllerBase):
     super().__init__(dbc_names, CP, CP_SP)
 
     self.packer = CANPacker(dbc_names[Bus.pt])
+    self.is_song25 = CP.carFingerprint in PLATFORM_SONG_PLUS_25
 
     self.frame = 0
     self.last_steer_frame = 0
     self.last_acc_frame = 0
 
     self.apply_torque_last = 0
+    self.apply_angle_last = 0.0
 
     self.mpc_lkas_counter = 0
     self.mpc_acc_counter = 0
@@ -42,6 +44,8 @@ class CarController(CarControllerBase):
 
 
   def update(self, CC, CC_SP, CS, now_nanos):
+    if self.is_song25:
+      return self._update_song25(CC, CC_SP, CS, now_nanos)
     can_sends = []
 
     if (self.frame - self.last_steer_frame) >= CarControllerParams.STEER_STEP:
@@ -174,6 +178,37 @@ class CarController(CarControllerBase):
     new_actuators.torqueOutputCan = self.apply_torque_last
     new_actuators.accel = float(self.apply_accel_last)
     new_actuators.steeringAngleDeg = float(CS.out.steeringAngleDeg)
+
+    self.frame += 1
+    return new_actuators, can_sends
+
+  def _update_song25(self, CC, CC_SP, CS, now_nanos):
+    """Angle path: TX 0x1E2 only. Never call create_steering_control / create_fake_318."""
+    can_sends = []
+    if (self.frame - self.last_steer_frame) >= CarControllerParams.STEER_STEP:
+      if self.first_start:
+        self.mpc_lkas_counter = int(getattr(CS, "acc_mpc_state_counter", 0) + 1) & 0xF
+        self.first_start = False
+
+      cam_angle = float(CS.cam_lkas_angle.get("LKAS_Output", CS.out.steeringAngleDeg)) if CS.cam_lkas_angle else float(CS.out.steeringAngleDeg)
+      lat_active = bool(CC.latActive and CS.out.cruiseState.enabled)
+
+      if lat_active:
+        desired = float(CC.actuators.steeringAngleDeg)
+        desired = float(np.clip(desired, cam_angle - CarControllerParams.ANGLE_DELTA_FROM_CAM, cam_angle + CarControllerParams.ANGLE_DELTA_FROM_CAM))
+        self.apply_angle_last = apply_std_steer_angle_limits(desired, self.apply_angle_last, CS.out.vEgoRaw, CS.out.steeringAngleDeg, True, CarControllerParams.ANGLE_LIMITS)
+      else:
+        self.apply_angle_last = apply_std_steer_angle_limits(cam_angle, self.apply_angle_last, CS.out.vEgoRaw, CS.out.steeringAngleDeg, False, CarControllerParams.ANGLE_LIMITS)
+
+      self.mpc_lkas_counter = int(self.mpc_lkas_counter + 1) & 0xF
+      self.last_steer_frame = self.frame
+      can_sends.append(bydcan.create_steering_angle_control(self.packer, self.CP, CS.cam_lkas_angle or {}, self.apply_angle_last, lat_active, self.mpc_lkas_counter))
+
+    new_actuators = CC.actuators.as_builder()
+    new_actuators.torque = 0.0
+    new_actuators.torqueOutputCan = 0
+    new_actuators.accel = 0.0
+    new_actuators.steeringAngleDeg = float(self.apply_angle_last)
 
     self.frame += 1
     return new_actuators, can_sends

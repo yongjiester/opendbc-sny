@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
 from enum import IntFlag
 from opendbc.car import Bus, DbcDict, PlatformConfig, Platforms, CarSpecs
+from opendbc.car.lateral import AngleSteeringLimits
 from opendbc.car.structs import CarParams
 from opendbc.car.docs_definitions import CarHarness, CarDocs, CarParts
 from opendbc.car.fw_query_definitions import FwQueryConfig, Request, StdQueries
@@ -29,6 +30,14 @@ class CarControllerParams:
 
   USE_STEERING_SPEED_LIMITER = False
 
+  # Song PLUS 25 angle path (0x1E2). Conservative rates for first bring-up.
+  ANGLE_LIMITS: AngleSteeringLimits = AngleSteeringLimits(
+    90.0,  # deg absolute cap
+    ([0., 5., 15.], [2.0, 0.5, 0.15]),
+    ([0., 5., 15.], [2.0, 1.0, 0.3]),
+  )
+  ANGLE_DELTA_FROM_CAM = 3.0  # deg relative to camera LKAS_Output while active
+
   # op long control
   K_accel_jerk_upper = 0.1
   K_accel_jerk_lower = 0.5
@@ -46,6 +55,7 @@ class BydSafetyFlags(IntFlag):
   SONG_PLUS_DMI = 0x4 #note song pro is similar but not song dmi
   QIN_PLUS_DMI = 0x8
   YUAN_PLUS_DMI_ATTO3 = 0x10 #yuan plus is atto3
+  SONG_PLUS_25 = 0x20  # Song PLUS 25 angle path (0x1E2 / 0x1FC)
 
 
 @dataclass
@@ -111,6 +121,13 @@ class CAR(Platforms):
     CarSpecs(mass=1625., wheelbase=2.720, steerRatio=15.0, centerToFrontRatio=0.44, tireStiffnessFactor=1.0),
   )
 
+  # Song PLUS 25: angle lateral on 0x1E2, EPS feedback on 0x1FC (not Han torque / fake 0x318)
+  BYD_SONG_PLUS_25 = BydPlatformConfig(
+    [BydCarDocs("BYD SONG PLUS 25")],
+    CarSpecs(mass=1785., wheelbase=2.765, steerRatio=15.0, centerToFrontRatio=0.44, tireStiffnessFactor=1.0),
+    dbc_dict={Bus.pt: "byd_song_plus_25"},
+  )
+
 
 class LKASConfig:
   DISABLE = 0
@@ -138,6 +155,7 @@ PLATFORM_TANG_DMI = {CAR.BYD_TANG_DMI_21}
 PLATFORM_SONG_PLUS_DMI = {CAR.BYD_SONG_PLUS_DMI_21, CAR.BYD_SONG_PLUS_DMI_22, CAR.BYD_SONG_PLUS_DMI_23, CAR.BYD_SONG_PRO_DMI_22}
 PLATFORM_QIN_PLUS_DMI = {CAR.BYD_QIN_PLUS_DMI_23}
 PLATFORM_YUAN_PLUS_DMI_ATTO3 = {CAR.BYD_YUAN_PLUS_DMI_22}
+PLATFORM_SONG_PLUS_25 = {CAR.BYD_SONG_PLUS_25}
 
 # power train canbus is located and accessible in in MPC connector
 MPC_ACC_CAR = {CAR.BYD_HAN_DM_20, CAR.BYD_HAN_EV_20, CAR.BYD_TANG_DM}

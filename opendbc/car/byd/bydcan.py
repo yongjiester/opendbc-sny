@@ -61,6 +61,43 @@ def create_steering_control(packer, CP, cam_msg: dict, req_torque, req_prepare, 
     values["CheckSum"] = byd_checksum(0xAF, data)
     return packer.make_can_msg("ACC_MPC_STATE", CanBus.ESC, values)
 
+# Song PLUS 25: MPC -> Panda -> EPS angle command (0x1E2). Do NOT use for Han torque cars.
+def create_steering_angle_control(packer, CP, cam_1e2_msg: dict, desired_angle_deg, active, counter):
+    cam = cam_1e2_msg or {}
+    values = {
+        "JerkUpperLimit": cam.get("JerkUpperLimit", 0),
+        "JerkLowerLimit": cam.get("JerkLowerLimit", 0),
+        "LKASPrepare": cam.get("LKASPrepare", 0),
+        "LKAS_ACTIVE": cam.get("LKAS_ACTIVE", 0),
+        "SET_ME_3": cam.get("SET_ME_3", 0),
+        "LKAS_Output": float(cam.get("LKAS_Output", 0.0)),
+        "SET_ME_FF": cam.get("SET_ME_FF", 0),
+        "SET_ME_F": cam.get("SET_ME_F", 0),
+    }
+
+    values["COUNTER"] = int(counter) & 0xF
+
+    if active:
+        values.update({
+            "LKAS_Output": float(desired_angle_deg),
+            "LKAS_ACTIVE": 1,
+        })
+    # else: passthrough camera angle / active bits — never forge Mode=3 / Cruise
+
+    data = packer.make_can_msg("MPC_LKAS_CMD_ANGLE", CanBus.ESC, values)[1]
+    values["CHECKSUM"] = byd_checksum(0xAF, data)
+    return packer.make_can_msg("MPC_LKAS_CMD_ANGLE", CanBus.ESC, values)
+
+
+# Song PLUS 25 optional companion: passthrough 0x316 mode frame to ESC (bus0)
+def create_lkas_mode_passthrough(packer, CP, cam_316_msg: dict, counter=None):
+    values = dict(cam_316_msg)
+    if counter is not None:
+        values["COUNTER"] = int(counter) & 0xF
+    data = packer.make_can_msg("MPC_LKAS_CMD", CanBus.ESC, values)[1]
+    values["CHECKSUM"] = byd_checksum(0xAF, data)
+    return packer.make_can_msg("MPC_LKAS_CMD", CanBus.ESC, values)
+
 # op long control
 def acc_cmd(packer, CP, cam_msg: dict, mrr_leaddist, accel, rfss, sss, longActive):
     values = {}
