@@ -168,6 +168,16 @@
     ],
     "package": "All"
   },
+  "BYD Song Plus 2025": {
+    "platform": "BYD_SONG_PLUS_25",
+    "make": "BYD",
+    "brand": "byd",
+    "model": "Song Plus",
+    "year": [
+      "2025"
+    ],
+    "package": "All"
+  },
   "BYD Song Plus DMI 2021": {
     "platform": "BYD_SONG_PLUS_DMI_21",
     "make": "BYD",

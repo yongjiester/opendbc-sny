@@ -123,7 +123,7 @@ class CAR(Platforms):
 
   # Song PLUS 25: angle lateral on 0x1E2, EPS feedback on 0x1FC (not Han torque / fake 0x318)
   BYD_SONG_PLUS_25 = BydPlatformConfig(
-    [BydCarDocs("BYD SONG PLUS 25")],
+    [BydCarDocs("BYD Song Plus 2025")],
     CarSpecs(mass=1785., wheelbase=2.765, steerRatio=15.0, centerToFrontRatio=0.44, tireStiffnessFactor=1.0),
     dbc_dict={Bus.pt: "byd_song_plus_25"},
   )
